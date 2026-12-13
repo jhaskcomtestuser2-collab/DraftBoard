@@ -24,6 +24,7 @@ const SIDEBAR_LINKS = [
   { href: "/dashboard", label: "Recent files", icon: IconClock, exact: true },
   { href: "/dashboard/documents", label: "Documents", icon: IconDoc, exact: false },
   { href: "/dashboard/canvases", label: "Canvases", icon: IconCanvas, exact: false },
+  { href: "/dashboard/studio", label: "Design Studio", icon: IconLayers, exact: false },
   { href: "/dashboard/tasks", label: "Tasks", icon: IconCheck, exact: false },
   { href: "/dashboard/databases", label: "Databases", icon: IconLayers, exact: false },
   { href: "/dashboard/forms", label: "Forms & Surveys", icon: IconList, exact: false },

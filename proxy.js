@@ -9,6 +9,7 @@ const isProtectedRoute = createRouteMatcher([
   "/invite(.*)",
   "/forms(.*)",
   "/databases(.*)",
+  "/studio(.*)",
   "/api/files(.*)",
   "/api/workspaces(.*)",
   "/api/folders(.*)",
@@ -20,6 +21,7 @@ const isProtectedRoute = createRouteMatcher([
   "/api/forms(.*)",
   "/api/databases(.*)",
   "/api/analytics(.*)",
+  "/api/studio(.*)",
   "/api/search(.*)",
   "/api/realtime(.*)",
 ]);

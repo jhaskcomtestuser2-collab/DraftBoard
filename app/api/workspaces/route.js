@@ -48,8 +48,13 @@ export async function GET() {
 
     // Auto-create Personal workspace on first visit
     if (workspaces.length === 0) {
-      const user = await currentUser();
-      const email = user?.emailAddresses?.[0]?.emailAddress || "";
+      let email = "";
+      try {
+        const user = await currentUser();
+        email = user?.emailAddresses?.[0]?.emailAddress || "";
+      } catch {
+        // Proceed with empty email if Clerk API is temporarily unavailable
+      }
       const created = await Workspace.create({
         name: "Personal Workspace",
         kind: "personal",
