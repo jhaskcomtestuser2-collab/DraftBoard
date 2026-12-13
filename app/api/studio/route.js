@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "../../../lib/mongodb";
-import { createStarterPage, STUDIO_FORMATS } from "../../../lib/studioPresets";
+import { createStarterPage, STUDIO_FORMATS, validDimensions } from "../../../lib/studioPresets";
 import { buildPageFromTemplate } from "../../../lib/studioTemplateLibrary";
 import { DesignProject } from "../../../models/DesignProject";
 
@@ -13,9 +13,7 @@ export async function GET() {
 
   try {
     await connectToDatabase();
-    const list = await DesignProject.find({ userId })
-      .sort({ updatedAt: -1 })
-      .lean();
+    const list = await DesignProject.find({ userId }).sort({ updatedAt: -1 }).lean();
 
     return NextResponse.json({
       designs: list.map((d) => ({
@@ -25,16 +23,17 @@ export async function GET() {
         width: d.width,
         height: d.height,
         pageCount: (d.pages || []).length,
-        previewBg: d.pages?.[0]?.background || "#faf9f6",
+        preview: {
+          background: d.pages?.[0]?.background || "#ffffff",
+          backgroundSize: d.pages?.[0]?.backgroundSize,
+          elements: (d.pages?.[0]?.elements || []).filter((el) => el.visible !== false),
+        },
         updatedAt: d.updatedAt,
       })),
     });
   } catch (err) {
     console.error("GET /api/studio error:", err);
-    return NextResponse.json(
-      { error: "Failed to load design projects" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to load design projects" }, { status: 500 });
   }
 }
 
@@ -46,17 +45,23 @@ export async function POST(request) {
 
   try {
     const body = await request.json().catch(() => ({}));
-    const format =
-      STUDIO_FORMATS.find((f) => f.id === body?.formatId) || STUDIO_FORMATS[4];
+    const custom = body?.formatId === "custom";
+    if (custom && !validDimensions(body.width, body.height)) {
+      return NextResponse.json({ error: "Choose a size between 64 and 4096 pixels." }, { status: 400 });
+    }
+    const format = custom
+      ? { id: "custom", width: body.width, height: body.height, label: "Custom" }
+      : STUDIO_FORMATS.find((f) => f.id === body?.formatId) || STUDIO_FORMATS[4];
 
-    const initialPage = body?.templateId
-      ? buildPageFromTemplate(format.id, body.templateId)
-      : createStarterPage(format);
+    const initialPage =
+      body?.templateId && !custom ? buildPageFromTemplate(format.id, body.templateId) : createStarterPage();
 
     await connectToDatabase();
     const doc = await DesignProject.create({
       userId,
-      title: String(body?.title || `${format.label} Design`).trim().slice(0, 140),
+      title: String(body?.title || `${format.label} Design`)
+        .trim()
+        .slice(0, 140),
       formatId: format.id,
       width: format.width,
       height: format.height,
@@ -73,13 +78,10 @@ export async function POST(request) {
           height: doc.height,
         },
       },
-      { status: 201 }
+      { status: 201 },
     );
   } catch (err) {
     console.error("POST /api/studio error:", err);
-    return NextResponse.json(
-      { error: "Failed to create design project" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to create design project" }, { status: 500 });
   }
 }
