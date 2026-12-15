@@ -1,17 +1,23 @@
 # Draftboard Forms
 
-## Set up a quotation
+## Configure the workflow
 
-1. Add a required Short text question for the customer name and a required Number question for quantity.
-2. Add a Calculation question named Estimated total. Choose quantity, Multiply, Fixed value, then enter the unit price. Calculations round to two decimal places at each step.
-3. To personalize a question, expand Add display rule and pick an earlier answer. Recheck the rule after moving or deleting a question.
-4. In Design, choose One question at a time, enter a brand name and choose a font, corners, color, background and header.
-5. Open Workflow. Every submission goes to Responses. To copy answers into a Draftboard database, choose it under Also copy to and match questions to text, date or number columns.
-6. Enable Generate PDF, choose Quotation and select Estimated total. Enable Create sales task and append the customer's name. The task belongs to the form owner.
-7. Check both paths in Preview. Preview skips checkout and all writes. Changes to a live form autosave, so unpublish before editing if you want to test privately.
-8. Open Responses for the seven-day chart, answer breakdown, downloads and workflow outcomes. Updates run every ten seconds while visible.
+Select a step to edit its settings. The customer submits the form, any required payment is verified, then Draftboard saves the response. Use the arrows to order Copy to database, Generate PDF and Create sales task. For each action, use When to run to select every submission or an answer condition. A skipped or missing answer never triggers a conditional action.
 
-PDFs are generated at submission. A missing total or recipient skips the corresponding PDF. Receipts require a captured payment. PDF text uses a standard Western Latin font. Keep original answers in Responses for other scripts.
+Map text, number or date columns to copy a response. Tasks support a title, answer suffix, priority, initial status and a deadline of 0 to 365 calendar days from submission in UTC. Open Update dashboard to edit the confirmation message. Responses refreshes every ten seconds while visible.
+
+## Create a quotation
+
+1. Enable Generate PDF and select Quotation. Ask who needs the quote, where to contact them and how many units they need. Add and link 3 questions creates required customer, email and quantity questions in Builder. Alternatively choose existing questions.
+2. Enter up to eight items with a description and an INR price. Each item can use one fixed unit or a quantity from a number or calculation. For a form that already calculates a subtotal, choose Use a number or calculation.
+3. Set optional discount and tax percentages, validity in days and terms. Each line is rounded to two decimal places. Tax applies to the discounted subtotal. The quote is independent of the fixed UPI payment.
+4. Select a design and use Preview PDF for a sample. The sample uses two units for linked quantity questions or INR 2500 for a linked subtotal.
+
+## Personalize a certificate
+
+Select Certificate and link a full-name question. Edit the heading, introduction, achievement, signatory, role and date. The ID uses a prefix and the unique response ID. A typed signatory is display text only. The certificate is skipped when there is no name.
+
+All four document types support eight designs, issuer, accent color, footer and download permissions. Choose Owner only to withhold the PDF from the respondent. Receipts require a captured payment. PDF text uses Western Latin fonts. Preview uses fictional answers and never runs actions. Changes autosave, so unpublish a live form before editing if you want to test privately.
 
 ## Optional provider settings
 
@@ -32,4 +38,4 @@ A pending checkout stores a snapshot of the form and answers with a 48-hour Mong
 
 ## Operations
 
-Workflow steps run in a fixed sequence in the submission request. A failed optional action leaves the saved response available. Check failed or stuck actions in Responses and reconcile manually. There is no background retry queue. Before exposing a high-volume public form, configure request limits for public submissions at your hosting provider.
+Workflow steps run in the configured order in the submission request. A failed optional action leaves the saved response available. Check failed or stuck actions in Responses and reconcile manually. There is no background retry queue. Before exposing a high-volume public form, configure request limits for public submissions at your hosting provider.

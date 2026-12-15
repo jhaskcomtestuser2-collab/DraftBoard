@@ -1,3 +1,4 @@
+import { quotation, shouldRun } from "../../../../lib/workflowOptions";
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "../../../../lib/mongodb";
 import { Form } from "../../../../models/Form";
@@ -50,7 +51,7 @@ export async function POST(request, context) {
       NextResponse.json(
         {
           ok: true,
-          pdf: row.pdf?.toString("base64"),
+          pdf: row.ownerOnly ? undefined : row.pdf?.toString("base64"),
           pdfType: row.pdfType,
           processing: row.actions.includes("Processing"),
         },
@@ -81,6 +82,11 @@ export async function POST(request, context) {
     const { answers, errors } = evaluateForm(form.fields, body?.answers);
     if (Object.keys(errors).length) return reject(Object.values(errors)[0]);
     if (JSON.stringify(answers).length > 100000) return reject("Please shorten your answers.");
+    const flow = form.workflow;
+    if (flow?.pdf === "Quotation" && flow.quote?.itemized && shouldRun(flow, "pdf", answers)) {
+      const { error, invalidQuantity } = quotation(flow, answers);
+      if (invalidQuantity && Object.hasOwn(answers, invalidQuantity)) return reject(error);
+    }
     if (form.workflow?.payment) {
       const amount = paise(form.workflow.price);
       if (!amount || !integrationStatus(form.userId).payment)

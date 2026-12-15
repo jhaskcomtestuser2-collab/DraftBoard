@@ -1,3 +1,4 @@
+import { quotation, styles, actionOrder, sampleAnswers } from "../lib/workflowOptions.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
@@ -118,4 +119,79 @@ test("legacy notification settings are ignored", async () => {
 test("quotation totals round decimal half cents without binary floating point drift", () => {
   const items = [fields[0], { ...fields[1], formula: { left: "qty", op: "*", constant: "1.005" } }];
   assert.equal(evaluateForm(items, { qty: "1" }).answers.total, "1.01");
+});
+
+test("itemized quotes use owner rates, line rounding, discount then tax", () => {
+  const quote = {
+    itemized: true,
+    items: [
+      { name: "Design", rate: "1250", quantity: "qty" },
+      { name: "Print", rate: "145" },
+    ],
+    discount: "5",
+    tax: "18",
+  };
+  const bill = quotation({ quote }, { qty: "2", rate: "1", total: "0" });
+  assert.equal(bill.subtotal, "2645.00");
+  assert.equal(bill.discount, "132.25");
+  assert.equal(bill.tax, "452.30");
+  assert.equal(bill.total, "2965.05");
+  for (const qty of ["-1", "Infinity", "0", "1.234", undefined])
+    assert.ok(quotation({ quote }, { qty }).error);
+  assert.ok(quotation({ quote: { ...quote, discount: "101" } }, { qty: "1" }).error);
+});
+test("action order, rules, privacy and deadlines survive form serialization", async () => {
+  const workflow = {
+    ...form.workflow,
+    order: ["task", "pdf", "database"],
+    priority: "high",
+    taskStatus: "in_progress",
+    dueDays: 3,
+    ownerOnly: true,
+    taskRule: { field: "qty", op: "gt", value: "2" },
+    databaseRule: { field: "missing", op: "ne", value: "no" },
+  };
+  const doc = new Form({ ...form, slug: "workflow", workflow });
+  await doc.validate();
+  const saved = doc.toObject();
+  assert.deepEqual(actionOrder(["task", "task", "other"]), ["task", "database", "pdf"]);
+  let task;
+  const result = await runActions(
+    saved,
+    { ...row, createdAt: new Date("2026-12-30T00:00:00Z") },
+    {
+      task: (v) => {
+        task = v;
+      },
+      generate: () => Buffer.from("pdf"),
+      append: () => assert.fail(),
+    },
+  );
+  assert.deepEqual(result.actions, ["Task created", "PDF ready", "Database copy skipped by rule"]);
+  assert.equal(task.dueDate, "2027-01-02");
+  assert.equal(task.priority, "high");
+  assert.equal(task.status, "in_progress");
+  assert.equal(result.ownerOnly, true);
+});
+test("all eight templates generate certificates and itemized quotations", async () => {
+  assert.equal(new Set(styles.map(([name]) => name)).size, 8);
+  for (const [template] of styles)
+    for (const pdf of ["Quotation", "Certificate"]) {
+      const doc = new Form({
+        ...form,
+        slug: "sample",
+        workflow: {
+          pdf,
+          template,
+          pdfField: "name",
+          certificate: { heading: "Course completion", role: "Principal" },
+          quote: { itemized: true, items: [{ name: "Service", quantity: "qty", rate: "45.00" }] },
+        },
+      });
+      await doc.validate();
+      const saved = doc.toObject();
+      const result = await runActions(saved, { ...row, answers: sampleAnswers(saved), preview: true });
+      assert.equal(result.pdf?.subarray(0, 5).toString(), "%PDF-");
+      assert.equal(result.pdfType, pdf);
+    }
 });

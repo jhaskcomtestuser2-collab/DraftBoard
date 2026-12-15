@@ -551,7 +551,7 @@ function Builder({ form, update, status, flush, canUndo, canRedo, travel, initia
       {tab === "preview" ? (
         <FormView preview form={form} />
       ) : tab === "workflow" ? (
-        <Workflow form={form} update={update} />
+        <Workflow form={form} update={update} flush={flush} />
       ) : tab === "responses" ? (
         <FormResponses form={form} />
       ) : (

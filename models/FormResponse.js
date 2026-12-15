@@ -10,6 +10,7 @@ const FormResponseSchema = new mongoose.Schema(
     },
     payment: { id: String, amount: Number, order: String },
     pdf: { type: Buffer, select: false },
+    ownerOnly: Boolean,
     pdfType: String,
     actions: [String],
     answers: {
