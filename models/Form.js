@@ -15,6 +15,7 @@ const FormFieldSchema = new mongoose.Schema(
         "checkbox",
         "date",
         "rating",
+        "calculated",
       ],
       default: "short_text",
     },
@@ -22,9 +23,20 @@ const FormFieldSchema = new mongoose.Schema(
     placeholder: { type: String, default: "", maxlength: 200 },
     helpText: { type: String, default: "", maxlength: 240 },
     required: { type: Boolean, default: false },
+    condition: {
+      field: String,
+      op: { type: String, enum: ["eq", "ne", "lt", "gt", "answered"] },
+      value: String,
+    },
+    formula: {
+      left: String,
+      op: { type: String, enum: ["+", "-", "*", "/"] },
+      right: String,
+      constant: String,
+    },
     options: { type: [String], default: [] },
   },
-  { _id: false }
+  { _id: false },
 );
 
 const FormSchema = new mongoose.Schema(
@@ -42,9 +54,27 @@ const FormSchema = new mongoose.Schema(
       default: "Thank you for submitting this form. Your response has been recorded.",
       maxlength: 400,
     },
+    design: {
+      conversational: Boolean,
+      font: { type: String, enum: ["sans", "serif", "mono"] },
+      shape: { type: String, enum: ["round", "square", "soft"] },
+      brand: { type: String, maxlength: 80 },
+      banner: Boolean,
+    },
+    workflow: {
+      payment: Boolean,
+      price: String,
+      pdf: { type: String, enum: ["", "Quotation", "Certificate", "Application", "Receipt"] },
+      pdfField: String,
+      task: Boolean,
+      taskTitle: { type: String, maxlength: 120 },
+      taskField: String,
+      databaseId: String,
+      mapping: [{ _id: false, column: String, field: String }],
+    },
     fields: { type: [FormFieldSchema], default: [] },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 export const Form = mongoose.models.Form || mongoose.model("Form", FormSchema);

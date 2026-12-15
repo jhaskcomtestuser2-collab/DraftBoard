@@ -1,3 +1,6 @@
+import { Database } from "../../../../models/Database";
+import { FormOrder } from "../../../../models/FormOrder";
+import { integrationStatus } from "../../../../lib/formProviders";
 import { auth } from "@clerk/nextjs/server";
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
@@ -30,8 +33,15 @@ export async function GET(request, context) {
         bgTemplate: form.bgTemplate || "dots",
         submitLabel: form.submitLabel || "Submit response",
         thankYouMessage:
-          form.thankYouMessage ||
-          "Thank you for submitting this form. Your response has been recorded.",
+          form.thankYouMessage || "Thank you for submitting this form. Your response has been recorded.",
+        databases: (await Database.find({ userId }).select("title columns").lean()).map((db) => ({
+          id: String(db._id),
+          title: db.title,
+          columns: db.columns,
+        })),
+        integrations: integrationStatus(userId),
+        design: form.design || {},
+        workflow: form.workflow || {},
         fields: form.fields || [],
         publicUrl: `${origin}/f/${form.slug}`,
         updatedAt: form.updatedAt,
@@ -76,14 +86,25 @@ export async function PATCH(request, context) {
       updates.thankYouMessage = body.thankYouMessage.slice(0, 400);
     }
     if (Array.isArray(body?.fields)) {
+      const ids = body.fields.map((f) => f?.id);
+      if (
+        ids.length > 200 ||
+        new Set(ids).size !== ids.length ||
+        ids.some(
+          (id) => typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(id) || id in Object.prototype,
+        )
+      )
+        return NextResponse.json({ error: "Invalid field IDs" }, { status: 400 });
       updates.fields = body.fields;
     }
 
     await connectToDatabase();
+    if (body.design) updates.design = body.design;
+    if (body.workflow) updates.workflow = body.workflow;
     const updated = await Form.findOneAndUpdate(
       { _id: id, userId },
       { $set: updates },
-      { returnDocument: "after" }
+      { returnDocument: "after", runValidators: true },
     ).lean();
     if (!updated) return NextResponse.json({ error: "Form not found" }, { status: 404 });
 
@@ -106,6 +127,7 @@ export async function DELETE(_request, context) {
     await connectToDatabase();
     const deleted = await Form.findOneAndDelete({ _id: id, userId }).lean();
     if (!deleted) return NextResponse.json({ error: "Form not found" }, { status: 404 });
+    await FormOrder.deleteMany({ formId: id });
     await FormResponse.deleteMany({ formId: id });
     return NextResponse.json({ ok: true });
   } catch (error) {

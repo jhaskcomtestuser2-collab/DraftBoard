@@ -1,6 +1,8 @@
 import { useRef, useEffect } from "react";
 
 const icons = {
+  workflow: "M3 3h7v6H3zM14 15h7v6h-7zM6 9v9h8M10 6h8v9",
+  calculated: "M5 2h14v20H5zM8 6h8M8 11h1m3 0h1m3 0h.1M8 15h1m3 0h1m3 0v4M8 19h5",
   short_text: "M4 7V4h16v3M12 4v16m-4 0h8",
   long_text: "M3 5h18M3 10h18M3 15h18M3 20h11",
   email: "M3 5h18v14H3zM3 6l9 7 9-7",

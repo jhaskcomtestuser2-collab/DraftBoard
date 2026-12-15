@@ -18,14 +18,15 @@ export async function GET(_request, context) {
     const form = await Form.findOne({ _id: id, userId }).lean();
     if (!form) return NextResponse.json({ error: "Form not found" }, { status: 404 });
 
-    const responses = await FormResponse.find({ formId: id })
-      .sort({ createdAt: -1 })
-      .lean();
+    const responses = await FormResponse.find({ formId: id }).sort({ createdAt: -1 }).lean();
 
     return NextResponse.json({
       fields: form.fields || [],
       responses: responses.map((r) => ({
         id: r._id.toString(),
+        actions: r.actions,
+        pdfType: r.pdfType,
+        payment: r.payment,
         answers: r.answers || {},
         createdAt: r.createdAt,
       })),

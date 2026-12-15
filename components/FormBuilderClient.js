@@ -8,6 +8,7 @@ import { FORM_PRESETS } from "../lib/formTemplates";
 import { FORM_BG_TEMPLATES, getFormBgStyle } from "../lib/formThemes";
 import { Action, Dialog, FIcon, plural } from "./FormControls";
 import { useFormEditor } from "./useFormEditor";
+import { Workflow, FieldRules, DesignOptions } from "./FormWorkflow";
 import FormResponses from "./FormResponses";
 import FormView from "./FormView";
 import "./formBuilder.css";
@@ -17,6 +18,7 @@ const TYPES = {
   long_text: "Long text",
   email: "Email",
   number: "Number",
+  calculated: "Calculation",
   select: "Dropdown",
   radio: "Single choice",
   checkbox: "Checkboxes",
@@ -25,7 +27,7 @@ const TYPES = {
 };
 const choices = (t) => ["select", "radio", "checkbox"].includes(t);
 const GROUPS = [
-  ["Text & numbers", ["short_text", "long_text", "email", "number"]],
+  ["Text & numbers", ["short_text", "long_text", "email", "number", "calculated"]],
   ["Choices", ["select", "radio", "checkbox"]],
   ["Date & rating", ["date", "rating"]],
 ];
@@ -37,6 +39,7 @@ function newField(type) {
     long_text: "Tell us more",
     email: "Email address",
     number: "Enter a number",
+    calculated: "Total",
     radio: "Choose one",
     checkbox: "Select all that apply",
     select: "Select an option",
@@ -54,7 +57,19 @@ function newField(type) {
   };
 }
 
-function FieldCard({ field: f, number, active, choose, change, move, copy, remove, last, dragRef }) {
+function FieldCard({
+  previous,
+  field: f,
+  number,
+  active,
+  choose,
+  change,
+  move,
+  copy,
+  remove,
+  last,
+  dragRef,
+}) {
   const [help, setHelp] = useState(false);
   const options = f.options || [];
   function edit(key, value) {
@@ -186,7 +201,7 @@ function FieldCard({ field: f, number, active, choose, change, move, copy, remov
             Add option
           </Action>
         </div>
-      ) : f.type === "rating" ? (
+      ) : f.type === "calculated" ? null : f.type === "rating" ? (
         <div className="fm-row fb-stars">
           {[1, 2, 3, 4, 5].map((n) => (
             <FIcon name="rating" key={n} size={24} />
@@ -212,6 +227,7 @@ function FieldCard({ field: f, number, active, choose, change, move, copy, remov
           onChange={(e) => edit("placeholder", e.target.value)}
         />
       )}
+      <FieldRules field={f} previous={previous} change={change} />
       <div className="fm-row fb-bottom">
         <button
           onClick={() => {
@@ -292,6 +308,7 @@ function Settings({ form, update, share, pane, setPane }) {
       </div>
       {pane === "Design" ? (
         <>
+          <DesignOptions form={form} update={update} />
           <h4>Theme color</h4>
           <div className="fb-colors">
             {COLORS.map((c) => (
@@ -457,6 +474,7 @@ function Builder({ form, update, status, flush, canUndo, canRedo, travel, initia
   const menu = [
     ["builder", "Builder", "grid"],
     ["preview", "Preview", "preview"],
+    ["workflow", "Workflow", "workflow"],
     ["responses", "Responses", "responses"],
   ];
   return (
@@ -532,6 +550,8 @@ function Builder({ form, update, status, flush, canUndo, canRedo, travel, initia
 
       {tab === "preview" ? (
         <FormView preview form={form} />
+      ) : tab === "workflow" ? (
+        <Workflow form={form} update={update} />
       ) : tab === "responses" ? (
         <FormResponses form={form} />
       ) : (
@@ -590,6 +610,7 @@ function Builder({ form, update, status, flush, canUndo, canRedo, travel, initia
                 </div>
                 {fields.map((field, i) => (
                   <FieldCard
+                    previous={fields.slice(0, i)}
                     key={field.id}
                     field={field}
                     number={i + 1}
@@ -692,8 +713,8 @@ function Builder({ form, update, status, flush, canUndo, canRedo, travel, initia
         dialog && (
           <Dialog title={dialog.name} close={() => setDialog(null)}>
             <p>
-              This replaces the title, description, design and questions. Existing answers may no longer match
-              the new questions.
+              This replaces the title, description, design and questions. Existing answers may no longer
+              match the new questions.
             </p>
             <ol>
               {dialog.fields.map((f) => (

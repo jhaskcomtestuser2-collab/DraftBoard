@@ -39,6 +39,8 @@ export function useFormEditor(formId) {
               submitLabel: submitLabel.trim() || "Submit response",
               thankYouMessage,
               published,
+              design: item.design,
+              workflow: item.workflow,
               fields: fields.map((f) => ({
                 ...f,
                 label: f.label.trim() || "Untitled question",
@@ -115,5 +117,14 @@ export function useFormEditor(formId) {
     queue.current.last = null;
     save(list.at(-1));
   }
-  return { form, update, status, error, flush, travel, canUndo: past.length > 0, canRedo: future.length > 0 };
+  return {
+    form,
+    update,
+    status,
+    error,
+    flush,
+    travel,
+    canUndo: past.length > 0,
+    canRedo: future.length > 0,
+  };
 }

@@ -642,3 +642,48 @@
 .fv-stars .filled svg {
   fill: var(--tone);
 }
+
+.fv[data-shape="square"] :is(form, .fm-input, .fm-btn, .fv-choices label) {
+  border-radius: 0;
+}
+.fv[data-shape="soft"] :is(form, .fm-input, .fm-btn, .fv-choices label) {
+  border-radius: 8px;
+}
+.fv form header strong {
+  display: block;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.fv[data-banner="true"] form {
+  overflow: hidden;
+  border-top: 0;
+  --pad: clamp(20px, 4vw, 40px);
+  padding: var(--pad);
+}
+.fv[data-banner="true"] form header {
+  background:
+    radial-gradient(ellipse at top right, #fff3, transparent 60%),
+    linear-gradient(125deg, #191d34, color-mix(in srgb, var(--tone) 65%, #141739));
+  color: white;
+  margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 24px;
+  padding: var(--pad);
+}
+.fv[data-banner="true"] form h1 {
+  color: white;
+  margin-bottom: 0;
+}
+.fv-total {
+  display: block;
+  background: var(--wash);
+  padding: 15px;
+  border-radius: 10px;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.fv form [role="alert"],
+.fm .fw-controls [role="alert"],
+.fb-field [role="alert"] {
+  color: #a33321;
+}

@@ -94,9 +94,11 @@ export async function POST(request) {
       bgTemplate: source?.bgTemplate,
       submitLabel: source?.submitLabel,
       thankYouMessage: source?.thankYouMessage,
+      design: source?.design,
+      workflow: source?.workflow,
       fields: (source?.fields ?? FORM_PRESETS[0].fields.slice(0, 2)).map((field) => ({
         ...field,
-        id: "f-" + crypto.randomUUID(),
+        id: field.id || "f-" + crypto.randomUUID(),
       })),
     });
 

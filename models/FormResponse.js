@@ -8,14 +8,17 @@ const FormResponseSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    payment: { id: String, amount: Number, order: String },
+    pdf: { type: Buffer, select: false },
+    pdfType: String,
+    actions: [String],
     answers: {
       type: mongoose.Schema.Types.Mixed,
       default: {},
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 export const FormResponse =
-  mongoose.models.FormResponse ||
-  mongoose.model("FormResponse", FormResponseSchema);
+  mongoose.models.FormResponse || mongoose.model("FormResponse", FormResponseSchema);

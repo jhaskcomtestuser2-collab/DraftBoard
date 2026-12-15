@@ -34,14 +34,15 @@ const TaskSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    sourceResponseId: mongoose.Schema.Types.ObjectId,
     sourceTitle: { type: String, default: "" },
     sourceType: {
       type: String,
-      enum: ["manual", "document"],
+      enum: ["manual", "document", "form"],
       default: "manual",
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 TaskSchema.index({ userId: 1, sourceFileId: 1, title: 1 });
