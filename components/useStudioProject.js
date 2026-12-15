@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { expandLegacyDeck } from "../lib/studioDeck";
 import { createStarterPage } from "../lib/studioPresets";
 
 export function useStudioProject(id) {
@@ -19,13 +20,21 @@ export function useStudioProject(id) {
         if (!r.ok) throw new Error("Could not open this design.");
         const { design: d } = await r.json();
         if (!active) return;
-        setDesign({
+        const legacy = expandLegacyDeck(d);
+        const loaded = {
           title: d.title,
           formatId: d.formatId,
           width: d.width,
           height: d.height,
-          pages: d.pages?.length ? d.pages : [createStarterPage()],
-        });
+          pages: legacy?.pages || (d.pages?.length ? d.pages : [createStarterPage()]),
+        };
+        setDesign(loaded);
+        if (legacy) {
+          setPast([{ design: { ...loaded, pages: [legacy.cover] }, index: 0 }]);
+          setStatus("Saving…");
+          queue.current.pending = loaded;
+          queue.current.timer = setTimeout(flush, 450);
+        }
       })
       .catch((e) => {
         if (active) setError(e.message);
@@ -33,6 +42,8 @@ export function useStudioProject(id) {
     return () => {
       active = false;
     };
+    // flush only reads the stable save queue and project endpoint.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpoint]);
 
   // Only one PATCH can be in flight. A newer revision replaces the queued one.

@@ -2,16 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { CANVAS_ELEMENTS, ELEMENT_CATEGORIES } from "../lib/canvasElements";
+import { CardIcon } from "./CanvasIcon";
 import { IconClose, IconSearch } from "./Icons";
 
 function ElementMiniThumb({ el }) {
-  if (el.symbol) {
-    return (
-      <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-lg">
-        {el.symbol}
-      </div>
-    );
-  }
+  if (el.icon) return <CardIcon id={el.id} size={25} />;
   if (el.nodeType === "circle") {
     return (
       <span

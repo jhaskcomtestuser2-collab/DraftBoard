@@ -1,3 +1,4 @@
+import { buildDeck, DECK_FORMAT } from "../lib/studioDeck";
 import { memo, useMemo, useState } from "react";
 import { DEFAULT_BRAND_KIT, STUDIO_FORMATS, STUDIO_GRADIENTS } from "../lib/studioPresets";
 import { STUDIO_ELEMENTS, STUDIO_ELEMENT_CATEGORIES } from "../lib/studioElements";
@@ -7,7 +8,7 @@ import {
   templatePage,
   STUDIO_TEMPLATE_LAYOUTS,
 } from "../lib/studioTemplateLibrary";
-import { CLIPS, TemplatePreview, textStyle } from "./StudioArtwork";
+import { Preview, CLIPS, TemplatePreview, textStyle } from "./StudioArtwork";
 import { Color, CustomSize, Glyph, Tool } from "./StudioControls";
 
 const shapes = Object.keys(CLIPS).map((shape, i) => ({
@@ -86,7 +87,10 @@ function templateOrder(t) {
   return ((n - layout * 2 + 10) % 10) * 5 + layout;
 }
 
-const Templates = memo(function Templates({ formatId, width, height, apply }) {
+const Templates = memo(function Templates({ formatId, width, height, apply, insertSlides, extend }) {
+  const [chosen, setChosen] = useState(null);
+  const deck = useMemo(() => (chosen ? buildDeck(chosen) : []), [chosen]);
+  const presentation = formatId === DECK_FORMAT;
   const [category, setCategory] = useState("All");
   const [query, setQuery] = useState("");
   const format = useMemo(() => ({ width, height }), [width, height]);
@@ -97,20 +101,54 @@ const Templates = memo(function Templates({ formatId, width, height, apply }) {
   const results = templates.filter(
     (t) => (category === "All" || t.layout === category) && templateMatches(t, query),
   );
+  if (chosen && presentation)
+    return (
+      <>
+        <Tool icon="left" label="All templates" onClick={() => setChosen(null)}>
+          All templates
+        </Tool>
+        <h4>{chosen.title}</h4>
+        <button className="ds-primary" onClick={() => insertSlides(deck)}>
+          Insert all 8 slides
+        </button>
+        <p>Insert the deck after this slide, or choose one layout to apply to the current slide.</p>
+        <div className="ds-templates">
+          {deck.map((slide, i) => (
+            <button key={slide.id} onClick={() => apply(slide)}>
+              <div style={{ aspectRatio: "16/9" }}>
+                <Preview page={slide} width={width} height={height} />
+              </div>
+              <span>
+                {i + 1}. {slide.name}
+              </span>
+            </button>
+          ))}
+        </div>
+      </>
+    );
   return (
     <>
+      {extend && (
+        <button className="ds-primary" onClick={extend}>
+          Keep this slide + add 7 more
+        </button>
+      )}
       <Filter
         {...{ query, setQuery, category, setCategory }}
         options={STUDIO_TEMPLATE_LAYOUTS}
         placeholder="Search templates"
       />
-      <p>Apply to the current page. Undo to restore it.</p>
+      <p>
+        {presentation
+          ? "Choose a deck to preview all 8 slide layouts."
+          : "Apply to the current page. Undo to restore it."}
+      </p>
       <div className={"ds-templates " + (width / height > 2 ? "ds-wide" : "")}>
         {results.map((t) => (
           <button
             key={t.id}
             title={t.title + " · " + t.layout}
-            onClick={() => apply(templatePage(t, format))}
+            onClick={() => (presentation ? setChosen(t) : apply(templatePage(t, format)))}
           >
             <div style={{ aspectRatio: width + "/" + height }}>
               <TemplatePreview tpl={t} format={format} />
@@ -295,6 +333,8 @@ export default function StudioLibrary({
   move,
   resize,
   apply,
+  insertSlides,
+  extend,
   updatePage,
 }) {
   const { formatId, width, height } = design;
@@ -302,7 +342,7 @@ export default function StudioLibrary({
     updatePage({ background, backgroundSize }, "background");
   switch (tab) {
     case "templates":
-      return <Templates {...{ formatId, width, height, apply }} />;
+      return <Templates {...{ formatId, width, height, apply, insertSlides, extend }} />;
     case "elements":
       return <Elements add={add} />;
     case "text":

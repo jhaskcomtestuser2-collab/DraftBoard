@@ -1,16 +1,18 @@
 import { Suspense } from "react";
-import WordEditorClient from "../../../components/WordEditorClient";
+import WritingWorkspace from "../../../components/WritingWorkspace";
 
 export const metadata = {
   title: "Document Editor — Draftboard",
 };
 
-async function DocumentLoader({ params }) {
+async function DocumentLoader({ params, searchParams }) {
   const { documentId } = await params;
-  return <WordEditorClient documentId={documentId} />;
+  const other = (await searchParams)?.canvas;
+  const initialCompanion = typeof other === "string" && /^[a-f0-9]{24}$/i.test(other) && other !== documentId ? other : null;
+  return <WritingWorkspace primary="document" id={documentId} initialCompanion={initialCompanion} />;
 }
 
-export default function WordDocumentPage({ params }) {
+export default function WordDocumentPage({ params, searchParams }) {
   return (
     <Suspense
       fallback={
@@ -19,7 +21,7 @@ export default function WordDocumentPage({ params }) {
         </div>
       }
     >
-      <DocumentLoader params={params} />
+      <DocumentLoader params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

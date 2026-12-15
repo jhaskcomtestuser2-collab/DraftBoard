@@ -5,12 +5,15 @@ export const metadata = {
   title: "Form Builder — Draftboard",
 };
 
-async function FormLoader({ params }) {
+async function FormLoader({ params, searchParams }) {
   const { id } = await params;
-  return <FormBuilderClient formId={id} />;
+  const { tab } = await searchParams;
+  return (
+    <FormBuilderClient formId={id} initialTab={["preview", "responses"].includes(tab) ? tab : "builder"} />
+  );
 }
 
-export default function FormBuilderPage({ params }) {
+export default function FormBuilderPage({ params, searchParams }) {
   return (
     <Suspense
       fallback={
@@ -19,7 +22,7 @@ export default function FormBuilderPage({ params }) {
         </div>
       }
     >
-      <FormLoader params={params} />
+      <FormLoader params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

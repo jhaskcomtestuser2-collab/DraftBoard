@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "./Icons";
 import { useStudioProject } from "./useStudioProject";
+import { buildDeck, deckTemplate, DECK_FORMAT } from "../lib/studioDeck";
 import { createStarterPage } from "../lib/studioPresets";
 import { alignItems, clamp, fitPages } from "../lib/studioGeometry";
 import { Glyph, Tool, Color, Modal } from "./StudioControls";
@@ -259,8 +260,26 @@ function Editor({ design, index, setIndex, commit, travel, canUndo, canRedo, flu
     move,
     align: (axis, factor) => replace(alignItems(items, axis, factor, width, height)),
   };
+  function insertSlides(slides) {
+    const additions = slides.map((slide) => ({
+      ...slide,
+      id: newId(),
+      elements: slide.elements.map((item) => ({ ...item, id: newId() })),
+    }));
+    const next = pages.slice();
+    next.splice(index + 1, 0, ...additions);
+    commit({ pages: next }, index + 1);
+    select([]);
+    closeSmall();
+    setNotice(additions.length + " slides added");
+  }
+  const extend =
+    design.formatId === DECK_FORMAT && pages.length === 1
+      ? () => insertSlides(buildDeck(deckTemplate(page.templateId || page.id, page.background)).slice(1))
+      : null;
   const apply = (template) => {
     updatePage({
+      templateId: template.templateId || template.id,
       background: template.background,
       backgroundSize: "auto",
       elements: template.elements.map((item) => ({ ...item, id: newId() })),
@@ -344,6 +363,8 @@ function Editor({ design, index, setIndex, commit, travel, canUndo, canRedo, flu
                     adjust,
                     resize,
                     apply,
+                    insertSlides,
+                    extend,
                     updatePage,
                   }}
                 />
@@ -492,6 +513,7 @@ function Editor({ design, index, setIndex, commit, travel, canUndo, canRedo, flu
             {pages.map((p, i) => (
               <button
                 ref={index === i ? activePage : null}
+                title={p.name || "Page " + (i + 1)}
                 aria-label={"Go to page " + (i + 1)}
                 aria-pressed={index === i}
                 key={p.id}
@@ -504,6 +526,11 @@ function Editor({ design, index, setIndex, commit, travel, canUndo, canRedo, flu
                 <span>{i + 1}</span>
               </button>
             ))}
+            {extend && (
+              <Tool icon="plus" className="ds-extend" label="Add 7 slides" onClick={extend}>
+                Add 7 slides
+              </Tool>
+            )}
             <Tool icon="plus" label="Add page" onClick={() => changePage("new")} />
           </div>
           <footer className="ds-footer">

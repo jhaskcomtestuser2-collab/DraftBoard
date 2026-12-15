@@ -1,5 +1,6 @@
 "use client";
 
+import { DECK_FORMAT } from "../lib/studioDeck";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -85,7 +86,7 @@ export default function StudioListClient() {
     };
   }, []);
 
-  async function create(f, tpl) {
+  async function create(f, tpl, blank = false) {
     if (busy) return;
     setBusy(true);
     setError("");
@@ -99,6 +100,7 @@ export default function StudioListClient() {
           width: f.width,
           height: f.height,
           templateId: tpl?.id,
+          blank,
           title: tpl?.title,
         }),
       });
@@ -193,7 +195,7 @@ export default function StudioListClient() {
           Custom size
         </Tool>
         <Tool icon="plus" label="New presentation" className="ds-primary" onClick={() => create(formats[0])}>
-          New presentation
+          New presentation · 8 slides
         </Tool>
       </div>
       <div className="ds-formats">
@@ -264,7 +266,12 @@ export default function StudioListClient() {
             <Tool label="All formats" className="ds-end" icon="close" onClick={() => choose(null)}>
               All formats
             </Tool>
-            <Tool className="ds-primary" label="Start blank" icon="plus" onClick={() => create(format)}>
+            <Tool
+              className="ds-primary"
+              label="Start blank"
+              icon="plus"
+              onClick={() => create(format, null, true)}
+            >
               Start blank
             </Tool>
           </>
@@ -292,7 +299,7 @@ export default function StudioListClient() {
             </div>
             <b>{t.theme}</b>
             <small>
-              {t.format.label} · {t.layout}
+              {t.formatId === DECK_FORMAT ? "8 slides" : t.format.label} · {t.layout}
             </small>
           </button>
         ))}

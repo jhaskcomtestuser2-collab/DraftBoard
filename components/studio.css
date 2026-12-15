@@ -406,23 +406,45 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 20px 16px;
 }
-.ds-recent {
-  grid-auto-flow: column;
-  grid-auto-columns: calc((100% - 48px) / 4);
-  overflow: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
-}
 .ds-recent article {
   position: relative;
   min-width: 0;
+  background: white;
+  border-radius: 15px;
+  border: 1px solid var(--stroke);
+  overflow: hidden;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.ds-recent article:is(:hover, :focus-within) {
+  border-color: #a28aef;
+  box-shadow: 0 4px 14px #463c7f12;
+}
+.ds-recent .ds-thumb {
+  background: linear-gradient(145deg, #f2f2f7, #e6e7f0);
+  padding: 10px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ds-recent svg[viewBox^="0 0 "]:not(button svg) {
+  filter: drop-shadow(0 2px 3px #25203d1f);
+}
+.ds-recent article :is(b, small) {
+  margin-inline: 12px 42px;
+}
+.ds-recent article small {
+  margin-bottom: 12px;
 }
 .ds-recent button {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  background: #fff;
-  box-shadow: 0 1px 8px #19173320;
+  bottom: 12px;
+  right: 6px;
+  color: var(--dim);
+}
+.ds-recent button.ds-tool:hover:not(:disabled) {
+  color: #ba2441;
+  background: #ffedf1;
 }
 .ds-results button,
 .ds-recent a {
@@ -431,6 +453,7 @@
   text-align: left;
 }
 .ds-thumb {
+  width: 100%;
   aspect-ratio: 1.55;
   background: #ecebf1;
   overflow: hidden;
@@ -977,9 +1000,6 @@
   .ds-recent {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .ds-recent {
-    grid-auto-columns: calc((100% - 32px) / 3);
-  }
   .ds-hero p {
     max-width: 51%;
   }
@@ -1037,7 +1057,20 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ds-recent {
-    grid-auto-columns: calc((100% - 16px) / 2);
+    gap: 12px;
+  }
+  .ds-recent article b {
+    font-size: 12px;
+  }
+  .ds-recent article :is(b, small) {
+    margin-inline: 8px 33px;
+  }
+  .ds-recent article small {
+    font-size: 10px;
+  }
+  .ds-recent button {
+    right: 0;
+    bottom: 9px;
   }
   .ds-chips button {
     font-size: 11px;
@@ -1138,4 +1171,11 @@
   .ds-footer {
     padding-block: 0;
   }
+}
+.ds-strip .ds-extend {
+  width: auto;
+  padding-inline: 15px;
+  background: #ede9ff;
+  color: #5434c9;
+  border: 1px dashed #9376f4;
 }

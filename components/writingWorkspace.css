@@ -1,0 +1,301 @@
+﻿.writing-workspace[data-split="true"] {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.writing-top,
+.writing-actions,
+.writing-label,
+.writing-modes,
+.writing-top button,
+.writing-launch,
+.writing-picker button,
+.writing-picker > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.writing-top {
+  height: 44px;
+  flex: none;
+  justify-content: space-between;
+  padding: 0 14px;
+  background: #f7f9fd;
+  border-bottom: 1px solid #dfe3eb;
+}
+.writing-modes {
+  display: none;
+}
+.writing-label {
+  font-weight: 600;
+  color: #34405c;
+}
+.writing-label span {
+  color: #8993a6;
+}
+.writing-top button,
+.writing-launch,
+.writing-picker button {
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.writing-top button:hover,
+.writing-picker button:hover {
+  background: #edf1f8;
+}
+.writing-workspace .writing-launch,
+.writing-modes button[aria-pressed="true"],
+.writing-picker .writing-new {
+  background: var(--accent-soft);
+  color: var(--accent);
+  justify-content: center;
+}
+.writing-workspace .writing-launch {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.writing-top button:disabled,
+.writing-picker button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.writing-actions [role="status"] {
+  font-size: 11px;
+  color: #92400e;
+}
+.writing-picker {
+  margin: auto;
+  border-radius: 18px;
+  padding: 20px;
+  width: min(430px, 94vw);
+  max-height: 80dvh;
+  box-shadow: 0 15px 60px #14245024;
+  color: var(--foreground);
+}
+.writing-picker::backdrop {
+  background: #14213f55;
+  backdrop-filter: blur(3px);
+}
+.writing-picker > div {
+  justify-content: space-between;
+}
+.writing-picker h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.writing-picker input {
+  width: 100%;
+  border: 1px solid #dfe3eb;
+  padding: 10px;
+  border-radius: 10px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.writing-picker > button {
+  width: 100%;
+  padding: 12px;
+}
+.writing-picker span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.writing-picker small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.writing-picker p {
+  padding: 14px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--muted);
+}
+.writing-picker .writing-new {
+  margin-bottom: 8px;
+}
+.writing-workspace[data-split="true"] .writing-panes {
+  display: grid;
+  position: relative;
+  grid-template-columns: clamp(383px, calc(var(--writing-width) - 5px), 100% - 393px) 10px 1fr;
+  min-height: 0;
+  flex: 1;
+  grid-template-rows: 100%;
+}
+.writing-divider {
+  position: relative;
+  background: #e6eaf2;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  display: grid;
+  place-items: center;
+}
+.writing-divider:before {
+  content: "";
+  height: 44px;
+  border-radius: 4px;
+  width: 4px;
+  background: #a9b5ce;
+}
+.writing-divider:is(:hover, :focus-visible, :active):before {
+  background: var(--accent);
+}
+.writing-workspace[data-split="true"] .writing-panes > section {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.writing-workspace[data-split="true"] .cw-root {
+  height: 100%;
+}
+@media screen {
+  .writing-workspace[data-split="true"] .writing-page {
+    height: 100%;
+    min-height: 0;
+  }
+  .writing-workspace[data-split="true"] .writing-page > header,
+  .writing-workspace[data-split="true"] .writing-page > footer {
+    flex: none;
+  }
+  .writing-workspace[data-split="true"] .writing-page > header {
+    max-height: 50dvh;
+  }
+  .writing-workspace[data-split="true"] .writing-page main {
+    overflow-y: auto;
+  }
+  .writing-workspace[data-split="true"] .a4-page {
+    padding: clamp(20px, 3vw, 48px) !important;
+  }
+}
+.writing-workspace[data-split="true"] .writing-page main {
+  padding: 14px;
+}
+.writing-workspace[data-split="true"] .writing-page footer > div:first-child span {
+  display: none;
+}
+.writing-workspace[data-split="true"] .cw-header,
+.writing-workspace[data-split="true"] .writing-page header > div:first-child {
+  height: 56px;
+  padding: 0 9px;
+  gap: 3px;
+}
+.writing-workspace[data-split="true"] .cw-header > div,
+.writing-workspace[data-split="true"] .writing-page header > div:first-child > div {
+  gap: 2px;
+}
+.writing-workspace[data-split="true"] .cw-root > div > aside {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 35;
+  background: white;
+  box-shadow: var(--cw-shadow);
+}
+.writing-workspace[data-split="true"] .cw-header .cw-wide,
+.writing-workspace[data-split="true"] .writing-doc-actions > .hidden,
+.writing-workspace[data-split="true"] .cl-userButton-root {
+  display: none;
+}
+.writing-workspace[data-split="true"] .cw-header .cw-small {
+  display: flex;
+}
+.writing-workspace[data-split="true"] .writing-doc-actions > span.hidden {
+  display: inline-flex;
+}
+.writing-workspace[data-split="true"] .writing-doc-actions > button:last-of-type {
+  margin: 0;
+}
+.writing-workspace[data-split="true"] .cw-header button {
+  padding-inline: 6px;
+}
+.writing-workspace[data-split="true"] .cw-header button.cw-share {
+  padding-inline: 12px;
+}
+.writing-workspace[data-split="true"] .writing-format {
+  padding-inline: 6px;
+}
+.writing-workspace[data-split="true"] .writing-format > div:first-child {
+  gap: 2px;
+}
+.writing-workspace[data-split="true"] .writing-format > div:first-child > button {
+  padding-inline: 6px;
+}
+@media (max-width: 1100px) {
+  .writing-workspace[data-split="true"] .writing-doc-actions > span.hidden,
+  .writing-workspace[data-split="true"] .cw-header > div > span {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .writing-top {
+    padding: 0 6px;
+  }
+  .writing-label,
+  .writing-divider,
+  .writing-actions button span {
+    display: none;
+  }
+  .writing-modes {
+    display: flex;
+    gap: 0;
+  }
+  .writing-top button {
+    padding: 7px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .writing-workspace[data-split="true"] .writing-panes {
+    display: block;
+  }
+  .writing-workspace[data-split="true"] .writing-panes > section {
+    position: absolute;
+    inset: 0;
+  }
+  .writing-panes > section[data-active="false"] {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+@media (max-width: 600px) {
+  .writing-launch span,
+  .writing-doc-actions > div:last-child {
+    display: none;
+  }
+  .writing-workspace .writing-launch {
+    padding: 7px;
+  }
+  .writing-page header > div:first-child {
+    padding: 0 6px;
+    gap: 2px;
+  }
+  .writing-page header > div:first-child > div {
+    gap: 1px;
+  }
+  .writing-doc-actions button {
+    padding-inline: 6px;
+  }
+  .writing-actions [role="status"] {
+    position: absolute;
+    bottom: 3px;
+    right: 6px;
+    background: white;
+    z-index: 60;
+  }
+}
+@media print {
+  .writing-workspace[data-split="true"],
+  .writing-workspace[data-split="true"] .writing-panes,
+  .writing-workspace[data-split="true"] .writing-document {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
+    visibility: visible !important;
+  }
+  .writing-workspace[data-split="true"] .writing-canvas {
+    display: none;
+  }
+}

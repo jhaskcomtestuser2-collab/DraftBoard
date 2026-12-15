@@ -1,4 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
+import { BLANK_FORM, FORM_PRESETS } from "../../../lib/formTemplates";
+import mongoose from "mongoose";
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "../../../lib/mongodb";
@@ -23,11 +25,19 @@ export async function GET() {
     await connectToDatabase();
     const forms = await Form.find({ userId }).sort({ updatedAt: -1 }).lean();
     const ids = forms.map((f) => f._id);
+    const weekStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const counts = await FormResponse.aggregate([
       { $match: { formId: { $in: ids } } },
-      { $group: { _id: "$formId", count: { $sum: 1 } } },
+      {
+        $group: {
+          _id: "$formId",
+          count: { $sum: 1 },
+          lastResponseAt: { $max: "$createdAt" },
+          weekCount: { $sum: { $cond: [{ $gte: ["$createdAt", weekStart] }, 1, 0] } },
+        },
+      },
     ]);
-    const countMap = new Map(counts.map((c) => [c._id.toString(), c.count]));
+    const countMap = new Map(counts.map((c) => [c._id.toString(), c]));
 
     return NextResponse.json({
       forms: forms.map((f) => ({
@@ -37,7 +47,11 @@ export async function GET() {
         slug: f.slug,
         published: f.published,
         fieldCount: (f.fields || []).length,
-        responseCount: countMap.get(f._id.toString()) || 0,
+        responseCount: countMap.get(f._id.toString())?.count || 0,
+        weekCount: countMap.get(f._id.toString())?.weekCount || 0,
+        lastResponseAt: countMap.get(f._id.toString())?.lastResponseAt || null,
+        themeColor: f.themeColor,
+        bgTemplate: f.bgTemplate,
         updatedAt: f.updatedAt,
       })),
     });
@@ -59,30 +73,31 @@ export async function POST(request) {
         : "Untitled Form";
 
     await connectToDatabase();
+    let source;
+    if (body?.duplicateId) {
+      if (!mongoose.isObjectIdOrHexString(body.duplicateId)) {
+        return NextResponse.json({ error: "Invalid form ID" }, { status: 400 });
+      }
+      source = await Form.findOne({ _id: body.duplicateId, userId }).lean();
+      if (!source) return NextResponse.json({ error: "Form not found" }, { status: 404 });
+    } else if (body?.templateId) {
+      source = [BLANK_FORM, ...FORM_PRESETS].find((p) => p.id === body.templateId);
+      if (!source) return NextResponse.json({ error: "Unknown form template" }, { status: 400 });
+    }
     const created = await Form.create({
       userId,
       title,
-      description: "Please fill out this short survey.",
+      description: source?.description ?? "Please fill out this short survey.",
       slug: makeSlug(title),
-      published: true,
-      fields: [
-        {
-          id: `f-${crypto.randomBytes(3).toString("hex")}`,
-          type: "short_text",
-          label: "Full Name",
-          placeholder: "Your name",
-          required: true,
-          options: [],
-        },
-        {
-          id: `f-${crypto.randomBytes(3).toString("hex")}`,
-          type: "email",
-          label: "Email Address",
-          placeholder: "you@example.com",
-          required: true,
-          options: [],
-        },
-      ],
+      published: !source,
+      themeColor: source?.themeColor,
+      bgTemplate: source?.bgTemplate,
+      submitLabel: source?.submitLabel,
+      thankYouMessage: source?.thankYouMessage,
+      fields: (source?.fields ?? FORM_PRESETS[0].fields.slice(0, 2)).map((field) => ({
+        ...field,
+        id: "f-" + crypto.randomUUID(),
+      })),
     });
 
     return NextResponse.json(
@@ -94,7 +109,7 @@ export async function POST(request) {
           published: created.published,
         },
       },
-      { status: 201 }
+      { status: 201 },
     );
   } catch (error) {
     console.error("POST /api/forms error:", error);

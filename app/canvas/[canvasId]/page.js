@@ -1,16 +1,18 @@
 import { Suspense } from "react";
-import InfiniteCanvasEditor from "../../../components/InfiniteCanvasEditor";
+import WritingWorkspace from "../../../components/WritingWorkspace";
 
 export const metadata = {
   title: "Infinite Canvas — Draftboard",
 };
 
-async function CanvasLoader({ params }) {
+async function CanvasLoader({ params, searchParams }) {
   const { canvasId } = await params;
-  return <InfiniteCanvasEditor canvasId={canvasId} />;
+  const other = (await searchParams)?.document;
+  const initialCompanion = typeof other === "string" && /^[a-f0-9]{24}$/i.test(other) && other !== canvasId ? other : null;
+  return <WritingWorkspace primary="canvas" id={canvasId} initialCompanion={initialCompanion} />;
 }
 
-export default function InfiniteCanvasPage({ params }) {
+export default function InfiniteCanvasPage({ params, searchParams }) {
   return (
     <Suspense
       fallback={
@@ -19,7 +21,7 @@ export default function InfiniteCanvasPage({ params }) {
         </div>
       }
     >
-      <CanvasLoader params={params} />
+      <CanvasLoader params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

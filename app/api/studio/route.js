@@ -1,8 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "../../../lib/mongodb";
-import { createStarterPage, STUDIO_FORMATS, validDimensions } from "../../../lib/studioPresets";
-import { buildPageFromTemplate } from "../../../lib/studioTemplateLibrary";
+import { STUDIO_FORMATS, validDimensions } from "../../../lib/studioPresets";
+import { initialPages } from "../../../lib/studioDeck";
 import { DesignProject } from "../../../models/DesignProject";
 
 export async function GET() {
@@ -53,8 +53,7 @@ export async function POST(request) {
       ? { id: "custom", width: body.width, height: body.height, label: "Custom" }
       : STUDIO_FORMATS.find((f) => f.id === body?.formatId) || STUDIO_FORMATS[4];
 
-    const initialPage =
-      body?.templateId && !custom ? buildPageFromTemplate(format.id, body.templateId) : createStarterPage();
+    const pages = initialPages(format.id, body?.templateId, body?.blank === true);
 
     await connectToDatabase();
     const doc = await DesignProject.create({
@@ -65,13 +64,14 @@ export async function POST(request) {
       formatId: format.id,
       width: format.width,
       height: format.height,
-      pages: [initialPage],
+      pages,
     });
 
     return NextResponse.json(
       {
         design: {
           id: doc._id.toString(),
+          pageCount: pages.length,
           title: doc.title,
           formatId: doc.formatId,
           width: doc.width,

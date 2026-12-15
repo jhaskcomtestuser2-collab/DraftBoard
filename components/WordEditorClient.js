@@ -24,14 +24,14 @@ import Underline from "@tiptap/extension-underline";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { preloadFontsFromHtml } from "../lib/editorFonts";
 import { loadOfflineDoc, saveOfflineDoc } from "../lib/idb";
 import { Indent } from "../lib/tiptapExtensions";
 import { useRealtimeRoom } from "../lib/useRealtimeRoom";
 import CollabPanel from "./CollabPanel";
 import { CanvasEmbed, PageBreak } from "./DocEmbeds";
-import { BrandMark, CursorIcon, IconCheck, IconClose, IconDoc, IconSearch } from "./Icons";
+import { BrandMark, CursorIcon, IconCanvas, IconCheck, IconClose, IconDoc, IconSearch } from "./Icons";
 import { ResizableImage } from "./ResizableImageExtension";
 import InsertPaletteModal from "./InsertPaletteModal";
 import FontFamilyDropdown from "./FontFamilyDropdown";
@@ -39,6 +39,7 @@ import ShareModal from "./ShareModal";
 import TextStyleDropdown from "./TextStyleDropdown";
 import { FontSizeDropdown, LineHeightDropdown } from "./ToolbarSelects";
 import VersionHistoryDrawer from "./VersionHistoryDrawer";
+import DocumentSlides from "./DocumentSlides";
 
 const MARGINS = {
   normal: { label: "Normal", pad: "22mm 22mm" },
@@ -52,7 +53,7 @@ function countWords(text) {
   return cleaned.split(/\s+/).filter(Boolean).length;
 }
 
-export default function WordEditorClient({ documentId }) {
+export default function WordEditorClient({ documentId, ref, split, active = true, onSplit, onNote, onSaveStatus }) {
   const { user } = useUser();
   const saveTimerRef = useRef(null);
   const imageInputRef = useRef(null);
@@ -274,6 +275,7 @@ export default function WordEditorClient({ documentId }) {
       .then((data) => {
         if (!active) return;
         const file = data.file;
+        if (file.type !== "document") throw new Error("This file is not a document.");
         const html = typeof file.content === "string" ? file.content : "";
         preloadFontsFromHtml(html);
         setTitle(file.title || "Untitled Document");
@@ -316,9 +318,35 @@ export default function WordEditorClient({ documentId }) {
       .catch(() => {});
   }, []);
 
+  useEffect(() => { onSaveStatus?.(saveState); }, [onSaveStatus, saveState]);
+  useImperativeHandle(ref, () => ({
+    retrySave() {
+      if (editor && hydratedRef.current) persistDocument(titleRef.current, editor.getHTML());
+    },
+    insertText(text) {
+      if (!editor || loading || error) return false;
+      const blocks = text.split("\n").map(line => ({
+        type: "paragraph", content: line ? [{ type: "text", text: line }] : [],
+      }));
+      return editor.chain().focus().insertContentAt(editor.state.selection.to, blocks).run();
+    },
+  }), [editor, loading, error, persistDocument]);
+
+  function copySelectionToNote() {
+    if (!editor) return;
+    const { from, to } = editor.state.selection;
+    const text = editor.state.doc.textBetween(from, to, "\n").trim();
+    if (!text) {
+      window.alert("Select some document text to copy to a sticky note.");
+      return;
+    }
+    onNote(text);
+  }
+
   // Ctrl/Cmd+S & Ctrl/Cmd+F shortcuts
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (!active || !hydratedRef.current) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -333,7 +361,7 @@ export default function WordEditorClient({ documentId }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editor, openInsertMenu, persistDocument]);
+  }, [active, editor, openInsertMenu, persistDocument]);
 
   const handleTitleChange = (e) => {
     const nextTitle = e.target.value;
@@ -657,7 +685,7 @@ export default function WordEditorClient({ documentId }) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#efede8]">
+    <div className="writing-page flex min-h-screen flex-col bg-[#efede8]">
       {/* Top Header */}
       <header className="no-print sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-3 sm:px-5">
@@ -678,7 +706,19 @@ export default function WordEditorClient({ documentId }) {
             />
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="writing-doc-actions flex shrink-0 items-center gap-1">
+            {!split && onSplit && (
+              <button className="writing-launch" title="Open canvas alongside"
+                aria-label="Open canvas alongside" onClick={onSplit}>
+                <IconCanvas /><span>Canvas</span>
+              </button>
+            )}
+            {split && (
+              <button className="writing-launch" title="Copy selected text to a sticky note"
+                aria-label="Copy selection to canvas" onMouseDown={e => e.preventDefault()} onClick={copySelectionToNote}>
+                <IconCanvas /><span>To note</span>
+              </button>
+            )}
             {user && (
               <span className="mr-1 hidden items-center gap-1.5 text-[11px] text-muted xl:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -977,7 +1017,7 @@ export default function WordEditorClient({ documentId }) {
 
         {/* Clean Centered Formatting Toolbar — No Scrollbar */}
         {!focusMode && (
-        <div className="border-t border-border bg-[#fbfbfa] px-3 py-1.5 sm:px-5">
+        <div className="writing-format border-t border-border bg-[#fbfbfa] px-3 py-1.5 sm:px-5">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-1 text-xs">
             {/* History */}
             <button
@@ -1178,7 +1218,7 @@ export default function WordEditorClient({ documentId }) {
                 editor?.isActive("taskList") ? "bg-accent text-white" : "hover:bg-surface-muted"
               }`}
             >
-              ☑ Check
+              Checklist
             </button>
 
             <span className="mx-1 h-4 w-px bg-border" />
@@ -1230,6 +1270,12 @@ export default function WordEditorClient({ documentId }) {
             >
               + Insert /
             </button>
+            <DocumentSlides
+              documentId={documentId}
+              saveState={saveState}
+              loading={loading}
+              wordCount={wordCount}
+            />
           </div>
 
           {/* Contextual Table Controls */}
