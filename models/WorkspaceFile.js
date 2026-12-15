@@ -37,6 +37,9 @@ const WorkspaceFileSchema = new mongoose.Schema(
         return this.type === "canvas" ? { objects: [], edges: [] } : "";
       },
     },
+    // Version and recent ProseMirror steps are committed atomically with HTML.
+    docVersion: { type: Number, default: 0 },
+    docBatches: { type: [mongoose.Schema.Types.Mixed], select: false, default: undefined },
     pinned: {
       type: Boolean,
       default: false,

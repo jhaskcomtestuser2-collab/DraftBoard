@@ -31,7 +31,7 @@ export async function POST(_request, context) {
 
     const restored = await WorkspaceFile.findByIdAndUpdate(
       id,
-      { $set: { title: version.title, content: version.content } },
+      { $set: { title: version.title, content: version.content }, $inc: {docVersion:1}, $unset:{docBatches:1} },
       { returnDocument: "after" }
     ).lean();
 
@@ -39,6 +39,7 @@ export async function POST(_request, context) {
       file: {
         id: restored._id.toString(),
         title: restored.title,
+        docVersion: restored.docVersion,
         content: restored.content,
       },
     });

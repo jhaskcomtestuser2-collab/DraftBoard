@@ -26,10 +26,10 @@ import StarterKit from "@tiptap/starter-kit";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { preloadFontsFromHtml } from "../lib/editorFonts";
-import { loadOfflineDoc, saveOfflineDoc } from "../lib/idb";
+import { loadOfflineDoc } from "../lib/idb";
 import { Indent } from "../lib/tiptapExtensions";
 import LiveCursors, { documentCursor } from "./LiveCursors";
-import { DOMParser as EditorParser } from "@tiptap/pm/model";
+import { startDocumentSync } from "../lib/documentSync";
 import { useRealtimeRoom } from "../lib/useRealtimeRoom";
 import CollabPanel from "./CollabPanel";
 import { CanvasEmbed, PageBreak } from "./DocEmbeds";
@@ -57,15 +57,13 @@ function countWords(text) {
 
 export default function WordEditorClient({ documentId, ref, split, active = true, onSplit, onNote, onSaveStatus }) {
   const { user } = useUser();
-  const saveTimerRef = useRef(null);
+  const syncRef = useRef(null);
   const imageInputRef = useRef(null);
   const hydratedRef = useRef(false);
 
   const [title, setTitle] = useState("Untitled Document");
 
-  const applyingRemoteRef = useRef(false);
   const editorInstanceRef = useRef(null);
-  const liveTimerRef = useRef(null);
   const pageRef = useRef(null);
 
   const [loading, setLoading] = useState(true);
@@ -101,44 +99,6 @@ export default function WordEditorClient({ documentId, ref, split, active = true
   const [allFiles, setAllFiles] = useState([]);
   const [docHtmlLength, setDocHtmlLength] = useState(0);
 
-  const persistDocument = useCallback(
-    async (nextTitle, nextHtml) => {
-      const safeTitle = nextTitle.trim() || "Untitled Document";
-      // Always persist locally in IndexedDB for offline resilience
-      saveOfflineDoc(documentId, { title: safeTitle, content: nextHtml });
-      setSaveState("saving");
-      try {
-        const res = await fetch(`/api/files/${documentId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: safeTitle, content: nextHtml }),
-        });
-        if (!res.ok) throw new Error("Save failed");
-        setSaveState("saved");
-      } catch {
-        setSaveState(
-          typeof navigator !== "undefined" && !navigator.onLine
-            ? "offline"
-            : "error"
-        );
-      }
-    },
-    [documentId]
-  );
-
-  const scheduleSave = useCallback(
-    (nextTitle, nextHtml) => {
-      if (!hydratedRef.current) return;
-      setSaveState("saving");
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(() => {
-        const ed = editorInstanceRef.current;
-        persistDocument(nextTitle, ed && !ed.isDestroyed ? ed.getHTML() : nextHtml);
-      }, 650);
-    },
-    [persistDocument]
-  );
-
   const refreshStats = useCallback((ed) => {
     const plain = ed.getText() || "";
     setWordCount(countWords(plain));
@@ -166,39 +126,11 @@ export default function WordEditorClient({ documentId, ref, split, active = true
     setHeadings(items);
     setPageCount(breaks + 1);
   }, []);
-  const titleRef = useRef(title);
-  useEffect(() => {
-    titleRef.current = title;
-  }, [title]);
-
   const handleDocRemoteEvent = useCallback((msg) => {
-    const ed = editorInstanceRef.current;
-    if (!ed || ed.isDestroyed || !hydratedRef.current) return;
-    if (msg.type === "doc_title" && typeof msg.title === "string") {
-      setTitle(msg.title);
-      return;
+    if (msg.type === "doc_changed" || msg.type === "doc_update" || msg.type === "doc_title") {
+      syncRef.current?.sync();
     }
-    if (msg.type !== "doc_update" || typeof msg.html !== "string") return;
-    const root = document.createElement("template");
-    root.innerHTML = msg.html;
-    const next = EditorParser.fromSchema(ed.schema).parse(root.content);
-    const before = ed.state.doc;
-    const from = before.content.findDiffStart(next.content);
-    if (from == null) return;
-    const end = before.content.findDiffEnd(next.content);
-    const overlap = Math.max(0, from - Math.min(end.a, end.b));
-    // Let ProseMirror map the current selection through just the changed range.
-    const tr = ed.state.tr.replace(from, end.a + overlap, next.slice(from, end.b + overlap));
-    if (!tr.doc.eq(next)) return;
-    applyingRemoteRef.current = true;
-    try {
-      ed.view.dispatch(tr.setMeta("addToHistory", false).setMeta("preventUpdate", true));
-      refreshStats(ed);
-      setDocHtmlLength(msg.html.length);
-    } finally {
-      applyingRemoteRef.current = false;
-    }
-  }, [refreshStats]);
+  }, []);
 
   const {
     cursorStore,
@@ -251,18 +183,10 @@ export default function WordEditorClient({ documentId, ref, split, active = true
     ],
     content: "",
     onUpdate: ({ editor: ed }) => {
-      if (applyingRemoteRef.current) return;
+      if (!hydratedRef.current) return;
       refreshStats(ed);
-      const html = ed.getHTML();
-      setDocHtmlLength(html.length);
-      scheduleSave(titleRef.current, html);
-      // Throttle instead of waiting for the typist to pause.
-      if (liveTimerRef.current === null) {
-        liveTimerRef.current = setTimeout(() => {
-          liveTimerRef.current = null;
-          if (!ed.isDestroyed) sendDocEvent({ type: "doc_update", html: ed.getHTML() });
-        }, 55);
-      }
+      setDocHtmlLength(ed.getHTML().length);
+      syncRef.current?.changed();
     },
   });
 
@@ -276,41 +200,40 @@ export default function WordEditorClient({ documentId, ref, split, active = true
     if (!editor) return;
     let active = true;
 
-    fetch(`/api/files/${documentId}`)
+    function open(file) {
+      if (!active) return;
+      preloadFontsFromHtml(file.content || "");
+      setTitle(file.title || "Untitled Document");
+      editor.setEditable(!["viewer","commenter"].includes(file.myRole),false);
+      syncRef.current = startDocumentSync({
+        editor, file, documentId, setTitle, status: setSaveState,
+        refresh(ed) {
+          refreshStats(ed);
+          setDocHtmlLength(ed.getHTML().length);
+        },
+        notify: () => sendDocEvent({type:"doc_changed"}),
+      });
+      hydratedRef.current = true;
+      setError("");
+    }
+    fetch(`/api/files/${documentId}`, {cache:"no-store"})
       .then(async (res) => {
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || "Document not found");
-        }
-        return res.json();
-      })
-      .then((data) => {
         if (!active) return;
-        const file = data.file;
-        if (file.type !== "document") throw new Error("This file is not a document.");
-        const html = typeof file.content === "string" ? file.content : "";
-        preloadFontsFromHtml(html);
-        setTitle(file.title || "Untitled Document");
-        editor.commands.setContent(html, { emitUpdate: false });
-        refreshStats(editor);
-        hydratedRef.current = true;
-        setError("");
+        const data = await res.json();
+        if (!res.ok || data.file?.type !== "document") {
+          setError(data.error || "Document not found");
+          return;
+        }
+        open(data.file);
       })
       .catch(async (err) => {
+        if (!active) return;
         const cached = await loadOfflineDoc(documentId);
         if (!active) return;
         if (cached) {
-          setTitle(cached.title || "Untitled Document");
-          editor.commands.setContent(cached.content || "", { emitUpdate: false });
-          const plain = editor.getText() || "";
-          setWordCount(countWords(plain));
-          setCharCount(plain.trim().length);
-          hydratedRef.current = true;
+          open(cached);
           setSaveState("offline");
-          setError("");
-        } else {
-          setError(err.message || "Unable to load document");
-        }
+        } else setError(err.message || "Unable to load document");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -318,11 +241,11 @@ export default function WordEditorClient({ documentId, ref, split, active = true
 
     return () => {
       active = false;
-      clearTimeout(liveTimerRef.current);
-      liveTimerRef.current = null;
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      hydratedRef.current = false;
+      syncRef.current?.close();
+      syncRef.current = null;
     };
-  }, [documentId, editor, refreshStats]);
+  }, [documentId, editor, refreshStats, sendDocEvent]);
 
   const openInsertMenu = useCallback(() => {
     setInsertMenuOpen(true);
@@ -335,16 +258,16 @@ export default function WordEditorClient({ documentId, ref, split, active = true
   useEffect(() => { onSaveStatus?.(saveState); }, [onSaveStatus, saveState]);
   useImperativeHandle(ref, () => ({
     retrySave() {
-      if (editor && hydratedRef.current) persistDocument(titleRef.current, editor.getHTML());
+      syncRef.current?.sync();
     },
     insertText(text) {
-      if (!editor || loading || error) return false;
+      if (!editor?.isEditable || loading || error) return false;
       const blocks = text.split("\n").map(line => ({
         type: "paragraph", content: line ? [{ type: "text", text: line }] : [],
       }));
       return editor.chain().focus().insertContentAt(editor.state.selection.to, blocks).run();
     },
-  }), [editor, loading, error, persistDocument]);
+  }), [editor, loading, error]);
 
   function copySelectionToNote() {
     if (!editor) return;
@@ -363,8 +286,7 @@ export default function WordEditorClient({ documentId, ref, split, active = true
       if (!active || !hydratedRef.current) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-        if (editor) persistDocument(titleRef.current, editor.getHTML());
+        syncRef.current?.sync();
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setFindOpen(true);
@@ -375,15 +297,12 @@ export default function WordEditorClient({ documentId, ref, split, active = true
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, editor, openInsertMenu, persistDocument]);
+  }, [active, openInsertMenu]);
 
   const handleTitleChange = (e) => {
     const nextTitle = e.target.value;
     setTitle(nextTitle);
-    sendDocEvent({ type: "doc_title", title: nextTitle });
-    if (editor && hydratedRef.current) {
-      scheduleSave(nextTitle, editor.getHTML());
-    }
+    syncRef.current?.changed(nextTitle);
   };
 
   const handleHeadingSelect = (value) => {
@@ -702,6 +621,23 @@ export default function WordEditorClient({ documentId, ref, split, active = true
     <div className="writing-page flex min-h-screen flex-col bg-[#efede8]">
       {/* Top Header */}
       <header className="no-print sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-md">
+        {saveState === "conflict" && (
+          <div role="alert" className="bg-amber-50 px-4 py-2 text-xs text-amber-900">
+            The document changed beyond the available edit history. Your local edits are still here.
+            <button className="ml-2 font-semibold underline" onClick={exportPlainText}>Download local text</button>
+            <button className="ml-2 font-semibold underline" onClick={() => {
+              if (window.confirm("Discard your unsaved local edits and load the latest version?")) {
+                syncRef.current?.reload();
+              }
+            }}>Load latest version</button>
+          </div>
+        )}
+        {(saveState === "offline" || saveState === "error") && (
+          <div role="status" className="bg-amber-50 px-4 py-2 text-xs text-amber-900">
+            Document sync interrupted. Retrying automatically.
+            <button className="ml-2 font-semibold underline" onClick={() => syncRef.current?.sync()}>Retry now</button>
+          </div>
+        )}
         <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-3 sm:px-5">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <Link
@@ -715,6 +651,7 @@ export default function WordEditorClient({ documentId, ref, split, active = true
               type="text"
               value={title}
               onChange={handleTitleChange}
+              readOnly={loading || !editor?.isEditable}
               aria-label="Document title"
               className="min-w-0 flex-1 rounded-lg bg-transparent px-2 py-1 text-sm font-semibold text-foreground outline-none hover:bg-surface-muted/70 focus:bg-background focus:ring-2 focus:ring-accent/20"
             />
@@ -736,7 +673,7 @@ export default function WordEditorClient({ documentId, ref, split, active = true
             {user && (
               <span className="mr-1 hidden items-center gap-1.5 text-[11px] text-muted xl:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                {saveState === "saving"
+                {saveState === "conflict" ? "Save conflict" : saveState === "saving"
                   ? "Saving…"
                   : saveState === "offline"
                     ? "Offline"
@@ -1585,9 +1522,7 @@ export default function WordEditorClient({ documentId, ref, split, active = true
         fileId={documentId}
         currentContentLength={docHtmlLength}
         onRestored={(restored) => {
-          setTitle(restored.title || title);
-          editor?.commands.setContent(restored.content || "", { emitUpdate: false });
-          if (editor) refreshStats(editor);
+          syncRef.current?.restore(restored);
         }}
       />
 

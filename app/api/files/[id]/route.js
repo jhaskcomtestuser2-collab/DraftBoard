@@ -49,6 +49,7 @@ export async function GET(_request, context) {
         title: file.title,
         type: file.type,
         content: file.content,
+        docVersion: file.docVersion ?? 0,
         myRole,
         accessLevel: file.accessLevel || "edit",
         workspaceId: file.workspaceId?.toString() || null,
@@ -150,7 +151,9 @@ export async function PATCH(request, context) {
 
     const updated = await WorkspaceFile.findByIdAndUpdate(
       id,
-      { $set: updates },
+      body?.content !== undefined && file.type === "document"
+        ? { $set: updates, $inc: { docVersion: 1 }, $unset: { docBatches: 1 } }
+        : { $set: updates },
       { returnDocument: "after" }
     ).lean();
 
