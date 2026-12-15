@@ -28,10 +28,12 @@ import { Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState
 import { preloadFontsFromHtml } from "../lib/editorFonts";
 import { loadOfflineDoc, saveOfflineDoc } from "../lib/idb";
 import { Indent } from "../lib/tiptapExtensions";
+import LiveCursors, { documentCursor } from "./LiveCursors";
+import { DOMParser as EditorParser } from "@tiptap/pm/model";
 import { useRealtimeRoom } from "../lib/useRealtimeRoom";
 import CollabPanel from "./CollabPanel";
 import { CanvasEmbed, PageBreak } from "./DocEmbeds";
-import { BrandMark, CursorIcon, IconCanvas, IconCheck, IconClose, IconDoc, IconSearch } from "./Icons";
+import { BrandMark, IconCanvas, IconCheck, IconClose, IconDoc, IconSearch } from "./Icons";
 import { ResizableImage } from "./ResizableImageExtension";
 import InsertPaletteModal from "./InsertPaletteModal";
 import FontFamilyDropdown from "./FontFamilyDropdown";
@@ -66,39 +68,6 @@ export default function WordEditorClient({ documentId, ref, split, active = true
   const liveTimerRef = useRef(null);
   const pageRef = useRef(null);
 
-  const handleDocRemoteEvent = useCallback((msg) => {
-    const ed = editorInstanceRef.current;
-    if (!ed) return;
-    if (msg.type === "doc_update" && typeof msg.html === "string") {
-      if (ed.getHTML() === msg.html) return;
-      applyingRemoteRef.current = true;
-      const sel = ed.state.selection;
-      ed.commands.setContent(msg.html, { emitUpdate: false });
-      try {
-        const maxPos = ed.state.doc.content.size;
-        ed.commands.setTextSelection({
-          from: Math.min(sel.from, maxPos),
-          to: Math.min(sel.to, maxPos),
-        });
-      } catch {
-        // Ignore selection restore mismatch
-      }
-      applyingRemoteRef.current = false;
-    } else if (msg.type === "doc_title" && typeof msg.title === "string") {
-      setTitle(msg.title);
-    }
-  }, []);
-
-  const {
-    cursors,
-    sendCursor,
-    sendCursorLeave,
-    sendEvent: sendDocEvent,
-  } = useRealtimeRoom(
-    documentId,
-    user?.firstName || "Member",
-    handleDocRemoteEvent
-  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState("saved"); // saved | saving | offline | error
@@ -163,7 +132,8 @@ export default function WordEditorClient({ documentId, ref, split, active = true
       setSaveState("saving");
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => {
-        persistDocument(nextTitle, nextHtml);
+        const ed = editorInstanceRef.current;
+        persistDocument(nextTitle, ed && !ed.isDestroyed ? ed.getHTML() : nextHtml);
       }, 650);
     },
     [persistDocument]
@@ -200,6 +170,46 @@ export default function WordEditorClient({ documentId, ref, split, active = true
   useEffect(() => {
     titleRef.current = title;
   }, [title]);
+
+  const handleDocRemoteEvent = useCallback((msg) => {
+    const ed = editorInstanceRef.current;
+    if (!ed || ed.isDestroyed || !hydratedRef.current) return;
+    if (msg.type === "doc_title" && typeof msg.title === "string") {
+      setTitle(msg.title);
+      return;
+    }
+    if (msg.type !== "doc_update" || typeof msg.html !== "string") return;
+    const root = document.createElement("template");
+    root.innerHTML = msg.html;
+    const next = EditorParser.fromSchema(ed.schema).parse(root.content);
+    const before = ed.state.doc;
+    const from = before.content.findDiffStart(next.content);
+    if (from == null) return;
+    const end = before.content.findDiffEnd(next.content);
+    const overlap = Math.max(0, from - Math.min(end.a, end.b));
+    // Let ProseMirror map the current selection through just the changed range.
+    const tr = ed.state.tr.replace(from, end.a + overlap, next.slice(from, end.b + overlap));
+    if (!tr.doc.eq(next)) return;
+    applyingRemoteRef.current = true;
+    try {
+      ed.view.dispatch(tr.setMeta("addToHistory", false).setMeta("preventUpdate", true));
+      refreshStats(ed);
+      setDocHtmlLength(msg.html.length);
+    } finally {
+      applyingRemoteRef.current = false;
+    }
+  }, [refreshStats]);
+
+  const {
+    cursorStore,
+    sendCursor,
+    sendCursorLeave,
+    sendEvent: sendDocEvent,
+  } = useRealtimeRoom(
+    documentId,
+    user?.firstName || "Member",
+    handleDocRemoteEvent
+  );
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -246,11 +256,13 @@ export default function WordEditorClient({ documentId, ref, split, active = true
       const html = ed.getHTML();
       setDocHtmlLength(html.length);
       scheduleSave(titleRef.current, html);
-      // Fast live broadcast to other open tabs / collaborators (120ms debounce)
-      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
-      liveTimerRef.current = setTimeout(() => {
-        sendDocEvent({ type: "doc_update", html });
-      }, 120);
+      // Throttle instead of waiting for the typist to pause.
+      if (liveTimerRef.current === null) {
+        liveTimerRef.current = setTimeout(() => {
+          liveTimerRef.current = null;
+          if (!ed.isDestroyed) sendDocEvent({ type: "doc_update", html: ed.getHTML() });
+        }, 55);
+      }
     },
   });
 
@@ -306,6 +318,8 @@ export default function WordEditorClient({ documentId, ref, split, active = true
 
     return () => {
       active = false;
+      clearTimeout(liveTimerRef.current);
+      liveTimerRef.current = null;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
   }, [documentId, editor, refreshStats]);
@@ -1442,12 +1456,8 @@ export default function WordEditorClient({ documentId, ref, split, active = true
         <main
           className="flex-1 overflow-x-auto px-4 py-8 sm:py-10"
           onPointerMove={(e) => {
-            const rect = pageRef.current?.getBoundingClientRect();
-            if (!rect) return;
-            const scale = docZoom || 1;
-            const x = Math.round((e.clientX - rect.left) / scale);
-            const y = Math.round((e.clientY - rect.top) / scale);
-            sendCursor(x, y);
+            const { clientX, clientY } = e;
+            sendCursor(() => documentCursor(pageRef.current, editorInstanceRef.current, clientX, clientY));
           }}
           onPointerLeave={sendCursorLeave}
         >
@@ -1483,22 +1493,7 @@ export default function WordEditorClient({ documentId, ref, split, active = true
               />
             )}
 
-            {/* Live Multiplayer Cursors (GPU-composited BroadcastChannel + SSE) */}
-            {Object.entries(cursors).map(([uid, c]) => (
-              <div
-                key={`doc-cursor-${uid}`}
-                className="pointer-events-none absolute left-0 top-0 z-40 will-change-transform"
-                style={{ transform: `translate3d(${c.x}px, ${c.y}px, 0)` }}
-              >
-                <CursorIcon color={c.color || "#2f55ff"} className="h-4 w-4 drop-shadow-sm" />
-                <span
-                  className="ml-3 -mt-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium text-white shadow-sm ring-1 ring-white/70"
-                  style={{ backgroundColor: c.color || "#2f55ff" }}
-                >
-                  {c.name}
-                </span>
-              </div>
-            ))}
+            <LiveCursors store={cursorStore} zoom={docZoom} pageRef={pageRef} editorRef={editorInstanceRef} />
           </div>
         </main>
       </div>

@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { CANVAS_TEMPLATES } from "../lib/templates";
+import LiveCursors from "./LiveCursors";
+import { geometryChanges, mergeGeometry } from "../lib/realtimeUpdates";
 import { useRealtimeRoom } from "../lib/useRealtimeRoom";
 import CanvasElementsSidebar from "./CanvasElementsSidebar";
 import CollabPanel from "./CollabPanel";
-import { BrandMark, CursorIcon, IconCanvas, IconDoc, IconCheck, IconTrash } from "./Icons";
+import { BrandMark, IconCanvas, IconDoc, IconCheck, IconTrash } from "./Icons";
 import CanvasEmbedModal from "./CanvasEmbedModal";
 import ShareModal from "./ShareModal";
 
@@ -199,6 +201,10 @@ export default function InfiniteCanvasEditor({
   });
 
   const dragRef = useRef(null);
+  const latestBoard = useRef(null);
+  useEffect(() => {
+    latestBoard.current = { objects, edges };
+  }, [objects, edges]);
   const titleRef = useRef(title);
   useEffect(() => {
     titleRef.current = title;
@@ -250,14 +256,18 @@ export default function InfiniteCanvasEditor({
       setSaveState("saving");
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => {
-        persist(nextTitle, nextObjects, nextEdges);
+        const board = latestBoard.current;
+        persist(titleRef.current ?? nextTitle, board?.objects ?? nextObjects, board?.edges ?? nextEdges);
       }, 650);
     },
     [persist],
   );
 
   const handleRemoteEvent = useCallback((msg) => {
-    if (msg.type === "canvas_update" && Array.isArray(msg.objects)) {
+    if (msg.type === "canvas_transform" && Array.isArray(msg.changes)) {
+      const drag = dragRef.current;
+      setObjects(prev => mergeGeometry(prev, msg.changes, drag));
+    } else if (msg.type === "canvas_update" && Array.isArray(msg.objects)) {
       setObjects(msg.objects);
       if (Array.isArray(msg.edges)) setEdges(msg.edges);
     } else if (msg.type === "canvas_title" && typeof msg.title === "string") {
@@ -284,7 +294,7 @@ export default function InfiniteCanvasEditor({
     return () => clearInterval(timer);
   }, [laserPoints.length]);
 
-  const { cursors, sendCursor, sendCursorLeave, sendEvent } = useRealtimeRoom(
+  const { cursorStore, sendCursor, sendCursorLeave, sendEvent } = useRealtimeRoom(
     canvasId,
     user?.firstName || "Member",
     handleRemoteEvent,
@@ -309,6 +319,16 @@ export default function InfiniteCanvasEditor({
     },
     [sendEvent],
   );
+
+  const sendTransform = useCallback((items, drag, final = false) => {
+    const now = performance.now();
+    if (!final && now - (drag.lastSent ?? -Infinity) < 24) return;
+    drag.lastSent = now;
+    const changes = geometryChanges(items, drag);
+    if (changes.length) {
+      sendEvent({type:"canvas_transform",target:drag.type+":"+JSON.stringify(changes.map(c=>c.id)),changes});
+    }
+  }, [sendEvent]);
 
   const lastLiveBroadcastRef = useRef(0);
   const broadcastCanvasLive = useCallback(
@@ -741,7 +761,7 @@ export default function InfiniteCanvasEditor({
 
   const handleStagePointerMove = (e) => {
     const worldPt = screenToWorld(e.clientX, e.clientY);
-    sendCursor(Math.round(worldPt.x), Math.round(worldPt.y));
+    sendCursor(worldPt.x, worldPt.y);
 
     if (tool === "laser") {
       pushLaserPoint(worldPt.x, worldPt.y);
@@ -811,8 +831,9 @@ export default function InfiniteCanvasEditor({
         if (!orig) return o;
         return { ...o, x: snap(orig.x + dx), y: snap(orig.y + dy) };
       });
+      drag.latest = nextObjects;
       setObjects(nextObjects);
-      broadcastCanvasLive(nextObjects, edges);
+      sendTransform(nextObjects, drag);
       return;
     }
 
@@ -828,8 +849,9 @@ export default function InfiniteCanvasEditor({
             }
           : o,
       );
+      drag.latest = nextObjects;
       setObjects(nextObjects);
-      broadcastCanvasLive(nextObjects, edges);
+      sendTransform(nextObjects, drag);
       return;
     }
 
@@ -839,8 +861,9 @@ export default function InfiniteCanvasEditor({
       const nextObjects = objects.map((o) =>
         o.id === drag.id ? { ...o, rotation: Math.round(angle) } : o,
       );
+      drag.latest = nextObjects;
       setObjects(nextObjects);
-      broadcastCanvasLive(nextObjects, edges);
+      sendTransform(nextObjects, drag);
     }
   };
 
@@ -915,8 +938,9 @@ export default function InfiniteCanvasEditor({
     }
 
     if ((drag.type === "move" && drag.moved) || drag.type === "resize" || drag.type === "rotate") {
-      scheduleSave(titleRef.current, objects, edges);
-      broadcastCanvasLive(objects, edges, true);
+      const final = drag.latest ?? objects;
+      scheduleSave(titleRef.current, final, edges);
+      sendTransform(final, drag, true);
     }
   };
 
@@ -2050,25 +2074,7 @@ export default function InfiniteCanvasEditor({
                 </svg>
               )}
 
-              {/* Live Multiplayer Cursors (GPU-composited BroadcastChannel + SSE) */}
-              {Object.entries(cursors).map(([uid, c]) => (
-                <div
-                  key={`cursor-${uid}`}
-                  className="pointer-events-none absolute left-0 top-0 z-50 will-change-transform"
-                  style={{
-                    transform: `translate3d(${c.x}px, ${c.y}px, 0) scale(${1 / (zoom || 1)})`,
-                    transformOrigin: "top left",
-                  }}
-                >
-                  <CursorIcon color={c.color || "#2f55ff"} className="h-4 w-4 drop-shadow-sm" />
-                  <span
-                    className="ml-3 -mt-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium text-white shadow-sm ring-1 ring-white/70"
-                    style={{ backgroundColor: c.color || "#2f55ff" }}
-                  >
-                    {c.name}
-                  </span>
-                </div>
-              ))}
+              <LiveCursors store={cursorStore} zoom={zoom} />
             </div>
           )}
 

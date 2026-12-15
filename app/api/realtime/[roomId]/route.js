@@ -5,6 +5,11 @@ if (!global.__draftboardSseRooms) {
   global.__draftboardSseRooms = new Map();
 }
 
+const encoder = new TextEncoder();
+function encodeEvent(event) {
+  return encoder.encode("data: " + JSON.stringify(event) + "\n\n");
+}
+
 function getRoom(roomId) {
   if (!global.__draftboardSseRooms.has(roomId)) {
     global.__draftboardSseRooms.set(roomId, new Set());
@@ -22,48 +27,35 @@ export async function GET(request, context) {
   const { searchParams } = new URL(request.url);
   const clientId = searchParams.get("clientId") || userId;
   const room = getRoom(roomId);
-  const encoder = new TextEncoder();
-
   let subscriber;
+  let ping;
+  function disconnect() {
+    clearInterval(ping);
+    request.signal.removeEventListener("abort", disconnect);
+    room.delete(subscriber);
+    if (!room.size && global.__draftboardSseRooms.get(roomId) === room) {
+      global.__draftboardSseRooms.delete(roomId);
+    }
+  }
   const stream = new ReadableStream({
     start(controller) {
       subscriber = {
         userId,
         clientId,
-        send(payload) {
+        send(bytes) {
           try {
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+            controller.enqueue(bytes);
           } catch {
-            room.delete(subscriber);
+            disconnect();
           }
         },
       };
       room.add(subscriber);
-      // Flush headers immediately so proxies/browsers deliver SSE frames without buffering
-      try {
-        controller.enqueue(encoder.encode(": connected\n\n"));
-      } catch {
-        // Ignore
-      }
-      subscriber.send({ type: "connected", userId, clientId, peers: room.size });
-
-      const ping = setInterval(() => {
-        try {
-          controller.enqueue(encoder.encode(": keepalive\n\n"));
-        } catch {
-          clearInterval(ping);
-          room.delete(subscriber);
-        }
-      }, 25_000);
-
-      request.signal.addEventListener("abort", () => {
-        clearInterval(ping);
-        room.delete(subscriber);
-      });
+      ping = setInterval(() => subscriber.send(encoder.encode(": keepalive\n\n")), 25_000);
+      request.signal.addEventListener("abort", disconnect, { once: true });
+      subscriber.send(encodeEvent({ type: "connected", userId, clientId, peers: room.size }));
     },
-    cancel() {
-      if (subscriber) room.delete(subscriber);
-    },
+    cancel: disconnect,
   });
 
   return new NextResponse(stream, {
@@ -87,17 +79,21 @@ export async function POST(request, context) {
   if (!body) return NextResponse.json({ ok: false }, { status: 400 });
 
   const senderClientId = body.clientId || "";
-  const room = getRoom(roomId);
+  const room = global.__draftboardSseRooms.get(roomId);
+  if (!room?.size) return NextResponse.json({ ok: true, peers: 0 });
   const event = {
     ...body,
     senderId: senderClientId || userId,
     ts: Date.now(),
   };
 
+  // Encode once per event, regardless of the number of collaborators.
+  let bytes;
   for (const sub of room) {
     // Filter by per-tab clientId so even 2 tabs of the same account sync live!
     if (senderClientId ? sub.clientId !== senderClientId : sub.userId !== userId) {
-      sub.send(event);
+      bytes ??= encodeEvent(event);
+      sub.send(bytes);
     }
   }
 
